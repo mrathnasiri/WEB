@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verification Insight Tool</title>
+    
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/admin-lte@3.2/dist/css/adminlte.min.css">
+    
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0"></script>
+
+    <style>
+        :root { --main-purple: #6c7ae0; --bg-light: #f8f9fa; }
+        body { background-color: var(--bg-light); font-family: 'Inter', 'Segoe UI', sans-serif; }
+        
+        .filter-section { background: #fff; padding: 20px; border-radius: 12px; margin-bottom: 25px; box-shadow: 0 4px 12px rgba(0,0,0,0.05); border: 1px solid #eef0f2; }
+        .province-card { border: none; border-radius: 12px; box-shadow: 0 4px 6px rgba(0,0,0,0.03); transition: transform 0.2s; border-top: 4px solid var(--main-purple); }
+        .province-card:hover { transform: translateY(-3px); }
+        .hidden { display: none; }
+        
+        /* THEME TABLE STYLE */
+        .table-container { background: #fff; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,0.08); margin-bottom: 30px; }
+        .table100 table { width: 100%; border-collapse: separate; border-spacing: 0; }
+        .table100 th { background: var(--main-purple); color: white; padding: 15px 20px; font-weight: 600; font-size: 0.85rem; text-transform: uppercase; position: sticky; top: 0; z-index: 10; }
+        .table100 td { padding: 12px 20px; border-bottom: 1px solid #f2f2f2; color: #666; font-size: 0.9rem; }
+        
+        .val-high { color: #28a745 !important; font-weight: 700; background: rgba(40, 167, 69, 0.05); }
+        .val-mid { color: #fd7e14 !important; font-weight: 600; background: rgba(253, 126, 20, 0.05); }
+        .val-low { color: #dc3545 !important; font-weight: 700; background: rgba(220, 53, 69, 0.05); }
+
+        .first-col { font-weight: 700; color: #333 !important; background: #fff; position: sticky; left: 0; z-index: 5; border-right: 2px solid #f2f2f2; }
+        .section-title { border-left: 5px solid var(--main-purple); padding-left: 15px; margin: 40px 0 20px; font-weight: 800; color: #2d3436; text-transform: uppercase; letter-spacing: 1px; }
+        
+        #drop-area { border: 3px dashed #cbd5e0; padding: 60px; background: #fff; cursor: pointer; text-align: center; border-radius: 20px; transition: all 0.3s; }
+        #drop-area:hover { border-color: var(--main-purple); background: #fbfbff; }
+    </style>
+</head>
+<body class="hold-transition layout-top-nav">
+
+<div class="wrapper">
+    <nav class="main-header navbar navbar-expand-md navbar-dark bg-navy shadow-sm">
+        <div class="container-fluid">
+            <span class="navbar-brand fw-bold"><i class="fas fa-chart-line me-2"></i> PACKS VERIFICATION ANALYTICS</span>
+        </div>
+    </nav>
+
+    <div class="content-wrapper">
+        <div class="container-fluid px-4">
+            <div id="upload-container" class="row justify-content-center py-5">
+                <div class="col-md-6">
+                    <div id="drop-area" onclick="document.getElementById('fileInput').click()">
+                        <div class="mb-4 text-primary"><i class="fas fa-cloud-upload-alt fa-4x"></i></div>
+                        <h4 class="fw-bold">Step 1: Upload Database</h4>
+                        <p class="text-muted">Select the <strong>PacksVerify.xlsx</strong> file to begin</p>
+                        <input type="file" id="fileInput" class="hidden" accept=".xlsx, .xls">
+                    </div>
+                </div>
+            </div>
+
+            <div id="dashboard-content" class="hidden py-4">
+                <div class="filter-section">
+                    <div class="row g-3">
+                        <div class="col-lg-4">
+                            <label class="small fw-bold text-uppercase text-muted">Analytics Category</label>
+                            <select id="catSelect" class="form-select form-select-lg" onchange="updateDashboard()"></select>
+                        </div>
+                        <div class="col-lg-3">
+                            <label class="small fw-bold text-uppercase text-muted">Start Period</label>
+                            <select id="startMonth" class="form-select" onchange="updateDashboard()"></select>
+                        </div>
+                        <div class="col-lg-3">
+                            <label class="small fw-bold text-uppercase text-muted">End Period</label>
+                            <select id="endMonth" class="form-select" onchange="updateDashboard()"></select>
+                        </div>
+                        <div class="col-lg-2 d-flex align-items-end">
+                            <button class="btn btn-outline-secondary w-100" onclick="resetRange()">Reset View</button>
+                        </div>
+                    </div>
+                </div>
+
+                <h4 class="section-title">Province Performance Trends</h4>
+                <div id="chartsGrid" class="row g-4"></div>
+
+                <h4 class="section-title">Regional Data Breakdown</h4>
+                <div class="table-container table100">
+                    <div class="table-responsive">
+                        <table id="dataTable" class="table mb-0">
+                            <thead></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+
+                <h4 class="section-title">Total Category Performance (All-Island)</h4>
+                <div class="table-container table100">
+                    <div class="table-responsive">
+                        <table id="allIslandTable" class="table mb-0">
+                            <thead></thead>
+                            <tbody></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div> 
+        </div>
+    </div>
+</div>
+
+<script>
+    let db = {}; 
+    let allMonths = []; 
+    let chartInstances = [];
+    Chart.register(ChartDataLabels);
+
+    document.getElementById('fileInput').addEventListener('change', function(e) {
+        const file = e.target.files[0];
+        if(!file) return;
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+            const data = new Uint8Array(evt.target.result);
+            const workbook = XLSX.read(data, {type: 'array'});
+            const json = XLSX.utils.sheet_to_json(workbook.Sheets[workbook.SheetNames[0]]);
+            processData(json);
+        };
+        reader.readAsArrayBuffer(file);
+    });
+
+    function processData(json) {
+        allMonths = Object.keys(json[0]).filter(k => k !== 'PROVINCE' && k !== 'CATERGORY');
+        db = {};
+        
+        json.forEach(row => {
+            const cat = row['CATERGORY'];
+            const prov = row['PROVINCE'];
+            if (!db[cat]) db[cat] = {};
+            db[cat][prov] = {};
+            allMonths.forEach(m => {
+                db[cat][prov][m] = parseFloat(row[m] || 0);
+            });
+        });
+
+        const catSelect = document.getElementById('catSelect');
+        catSelect.innerHTML = '';
+        Object.keys(db).sort().forEach(cat => catSelect.add(new Option(cat, cat)));
+
+        const start = document.getElementById('startMonth');
+        const end = document.getElementById('endMonth');
+        start.innerHTML = ''; end.innerHTML = '';
+        allMonths.forEach((m, i) => {
+            start.add(new Option(m, i));
+            end.add(new Option(m, i));
+        });
+        
+        start.value = 0;
+        end.value = allMonths.length - 1;
+
+        document.getElementById('upload-container').classList.add('hidden');
+        document.getElementById('dashboard-content').classList.remove('hidden');
+        updateDashboard();
+    }
+
+    function resetRange() {
+        document.getElementById('startMonth').value = 0;
+        document.getElementById('endMonth').value = allMonths.length - 1;
+        updateDashboard();
+    }
+
+    function getValClass(v) {
+        if (isNaN(v)) return '';
+        if (v >= 0.8) return 'val-high';
+        if (v >= 0.5) return 'val-mid';
+        return 'val-low';
+    }
+
+    function updateDashboard() {
+        const cat = document.getElementById('catSelect').value;
+        let s = parseInt(document.getElementById('startMonth').value);
+        let e = parseInt(document.getElementById('endMonth').value);
+        
+        if (s > e) [s, e] = [e, s];
+        const selected = allMonths.slice(s, e + 1);
+
+        renderCharts(cat, selected);
+        
+        updateGenericTable('dataTable', Object.keys(db[cat]), p => {
+            return selected.map(m => db[cat][p][m]);
+        }, selected);
+
+        const allCats = Object.keys(db).sort();
+        updateGenericTable('allIslandTable', allCats, c => {
+            if (db[c] && db[c]['ALLISLAND']) {
+                return selected.map(m => db[c]['ALLISLAND'][m]);
+            }
+            return selected.map(() => NaN);
+        }, selected);
+    }
+
+    function renderCharts(cat, selected) {
+        const grid = document.getElementById('chartsGrid');
+        chartInstances.forEach(c => c.destroy());
+        chartInstances = [];
+        grid.innerHTML = '';
+
+        const provinces = Object.keys(db[cat]).filter(p => p !== 'ALLISLAND');
+        const colors = ['#6c7ae0','#007bff','#28a745','#dc3545','#ffc107','#17a2b8','#6610f2','#e83e8c','#fd7e14','#20c997'];
+
+        provinces.forEach((prov, i) => {
+            const col = document.createElement('div');
+            col.className = 'col-md-6 col-lg-4';
+            col.innerHTML = `
+                <div class="card province-card h-100">
+                    <div class="card-header bg-white border-0 pt-3">
+                        <h6 class="fw-bold mb-0" style="color:#2d3436">${prov}</h6>
+                    </div>
+                    <div class="card-body p-2">
+                        <div style="height:220px"><canvas id="chart-${i}"></canvas></div>
+                    </div>
+                </div>`;
+            grid.appendChild(col);
+
+            const color = colors[i % colors.length];
+            const ctx = document.getElementById(`chart-${i}`).getContext('2d');
+            const chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: selected,
+                    datasets: [{
+                        data: selected.map(m => db[cat][prov][m]),
+                        borderColor: color,
+                        backgroundColor: color + '15',
+                        fill: true, tension: 0.4, pointRadius: 4, pointHoverRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        datalabels: {
+                            display: (ctx) => ctx.dataIndex === ctx.dataset.data.length - 1,
+                            align: 'top', backgroundColor: color, color: '#fff', borderRadius: 4, font: { weight: 'bold', size: 10 },
+                            formatter: v => (v * 100).toFixed(0) + '%'
+                        }
+                    },
+                    scales: {
+                        y: { beginAtZero: true, max: 1.1, ticks: { display: false }, grid: { display: false } },
+                        x: { grid: { display: false }, ticks: { font: { size: 9 } } }
+                    }
+                }
+            });
+            chartInstances.push(chart);
+        });
+    }
+
+    function updateGenericTable(tableId, rowNames, dataFetchFn, months) {
+        const table = document.getElementById(tableId);
+        const thead = table.querySelector('thead');
+        const tbody = table.querySelector('tbody');
+
+        thead.innerHTML = `<tr><th class="first-col">Metric</th>${months.map(m => `<th>${m}</th>`).join('')}</tr>`;
+
+        tbody.innerHTML = rowNames.map(name => {
+            const values = dataFetchFn(name);
+            const cells = values.map(v => {
+                const text = isNaN(v) ? '-' : (v * 100).toFixed(1) + '%';
+                return `<td class="${getValClass(v)}">${text}</td>`;
+            }).join('');
+            return `<tr><td class="first-col">${name}</td>${cells}</tr>`;
+        }).join('');
+    }
+</script>
+
+</body>
+</html>
